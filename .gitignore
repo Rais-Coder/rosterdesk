@@ -5,6 +5,7 @@
 *.pem
 *.key
 *.pfx
+*.p12
 secrets/
 
 # Python
