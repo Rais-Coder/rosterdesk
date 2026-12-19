@@ -37,7 +37,7 @@ flowchart LR
 
 ## Local setup
 
-Use Python 3.12.6, Node 22.20.0 and the approved Windows x64 dependency lock.
+Use Python 3.12.6, Node.js 22.x (minimum 22.12; tested 22.20.0) and the approved Windows x64 dependency lock.
 
 ```powershell
 python -m venv .venv
@@ -71,7 +71,7 @@ The manager controls input changes, leave approvals, edits and publication. A ha
 
 ## Demonstration
 
-Use the [five-minute reviewer guide](docs/reviewer-guide.md).
+Public application: [RosterDesk](https://rosterdesk-demo.vercel.app). Backend health: [Render](https://rosterdesk-api.onrender.com/health). Both endpoints responded successfully during the final acceptance audit. Use your privately supplied reviewer credentials and the [five-minute reviewer guide](docs/reviewer-guide.md).
 
 - In the intended-feasible workspace, select December 2026, generate and inspect the five views. The full roster has 992 employee-date entries and zero critical conflicts.
 - In the intentionally-incomplete workspace, B01 has uncovered days because its sole qualified staff member is off. B03 has an explicitly eligible fractional backup. B13 has two available staff on December 15 meeting 200 points, but the increased December 16 demand of 300 points and three people cannot be satisfied.
@@ -85,7 +85,7 @@ Input validation, bounded payloads and rate limits, parameterized SQL, exact COR
 
 ## Verification and performance
 
-The final testing-only suite passed **347 tests** (315 credential-free, 32 live PostgreSQL) in 30.80 seconds. Four legacy connectivity probes involving the development database were excluded; their G2 verification remains recorded. No tests were disabled. Python and npm audits reported zero known vulnerabilities. Frontend typechecking, lint and production build, Ruff, formatting, Bandit, Git whitespace, and targeted source secret checks passed. The actual built sign-in page was inspected in Chrome at 1440px and 390px widths without horizontal overflow. Authenticated browser checking awaits real Supabase account configuration.
+The final testing-only suite passed **347 tests** (315 credential-free, 32 live PostgreSQL) in 30.80 seconds. Four legacy connectivity probes involving the development database were excluded; their G2 verification remains recorded. No tests were disabled. Python and npm audits reported zero known vulnerabilities. Frontend typechecking, lint and production build, Ruff, formatting, Bandit, Git whitespace, and targeted source secret checks passed. The actual built sign-in page was inspected in Chrome at 1440px and 390px widths without horizontal overflow. The fresh final audit subsequently passed 349 Python cases (315 credential-free and 34 dedicated testing database checks), the dependency audits, and public browser checks at 1440, 768 and 390 pixels. Actual hosted QA passed both fixture generations, validation, role scoping, publication gates, manual editing, leave approval, regeneration, CSV export and retirement. Hosted feasible and incomplete generation took 14.43 s and 14.11 s end-to-end, regeneration 19.18 s. The first employee request took 24.39 s; its cold-start contribution is unverified. The real local browser regression passed all 15 view/layout and 24 mutation checks with 109 API requests under the unchanged subject rate limit. Hosted browser-view/CRUD retest is pending after local repairs. See the [final acceptance report](docs/final-acceptance-report.md) and [matrix](docs/final-test-matrix.md).
 
 | Fixture / employees | Solver status | Total time | Validation | Windows peak working set |
 |---|---|---:|---:|---:|

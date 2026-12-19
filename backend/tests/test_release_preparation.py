@@ -102,3 +102,89 @@ def test_prepared_production_sql_body_matches_reviewed_transaction():
     assert not body.rstrip().endswith("COMMIT;")
     assert "Production migration identity or private schema preflight failed" in body
     assert "Production migration postflight failed" in body
+
+
+def test_qa_diagnostics_do_not_echo_credentials():
+    from psycopg.errors import UniqueViolation
+    from scripts.production_qa import QARejected, safe_diagnostic
+    from sqlalchemy.exc import IntegrityError
+
+    fake_secret = str(uuid4())
+    error = IntegrityError(
+        "SELECT " + fake_secret, {"password": fake_secret}, UniqueViolation(fake_secret)
+    )
+    detail = safe_diagnostic("fixture insert", error)
+    assert "stage=fixture insert" in detail
+    assert "category=IntegrityError" in detail
+    assert "SQLSTATE=23505" in detail
+    assert fake_secret not in detail
+    assert fake_secret not in safe_diagnostic("login", ValueError(fake_secret))
+    rejection = QARejected("Distinct QA accounts required")
+    assert "reason=Distinct QA accounts required" in safe_diagnostic("subjects", rejection)
+
+
+def test_qa_namespace_is_run_scoped_and_distinct_from_reviewers():
+    from scripts.production_qa import qa_fixture
+
+    subject, run_id = uuid4(), uuid4()
+    now = datetime.now(UTC)
+    reviewer = reviewer_fixture("intended-feasible", subject, 168, now)
+    first = qa_fixture("intended-feasible", subject, run_id, now)
+    assert first.workspace_id != reviewer.workspace_id
+    assert first.workspace_id == qa_fixture("intended-feasible", subject, run_id, now).workspace_id
+    assert first.workspace_id != qa_fixture("intended-feasible", subject, uuid4(), now).workspace_id
+    assert first.rows["workspaces"][0]["expires_at"] == now + timedelta(hours=2)
+    assert reviewer.rows["workspaces"][0]["expires_at"] == now + timedelta(hours=168)
+    assert any(row["action"] == "qa_provision" for row in first.rows["audit_logs"])
+    assert not any(row["action"] == "provision_reviewer" for row in first.rows["audit_logs"])
+
+
+@pytest.mark.parametrize(
+    ("logout_status", "refresh_status", "refresh_code", "expected"),
+    [
+        (204, 400, "refresh_token_not_found", True),
+        (403, 400, "session_not_found", True),
+        (401, 401, "bad_jwt", False),
+        (500, 400, "session_not_found", False),
+        (204, 500, "unexpected_failure", False),
+        (404, 400, "refresh_token_already_used", False),
+    ],
+)
+def test_qa_logout_requires_explicit_refresh_revocation(
+    logout_status, refresh_status, refresh_code, expected
+):
+    from unittest.mock import Mock
+
+    import httpx
+    from scripts.production_qa import verify_logout
+
+    client = Mock()
+    client.post.side_effect = [
+        httpx.Response(logout_status),
+        httpx.Response(refresh_status, json={"error_code": refresh_code}),
+    ]
+    valid, detail = verify_logout(
+        client, "fictional-key", {"Authorization": "Bearer synthetic"}, "fictional-refresh"
+    )
+    assert valid is expected
+    assert "fictional-refresh" not in detail
+    assert client.post.call_count == 2
+
+
+def test_qa_logout_refresh_success_is_failure_and_rotated_session_retired():
+    from unittest.mock import Mock
+
+    import httpx
+    from scripts.production_qa import verify_logout
+
+    client = Mock()
+    client.post.side_effect = [
+        httpx.Response(204),
+        httpx.Response(200, json={"access_token": "rotated-synthetic"}),
+        httpx.Response(204),
+    ]
+    valid, detail = verify_logout(
+        client, "fixture-key", {"Authorization": "Bearer synthetic"}, "original-refresh"
+    )
+    assert not valid and "refresh unexpectedly succeeded" in detail
+    assert client.post.call_count == 3

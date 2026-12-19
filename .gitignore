@@ -56,3 +56,6 @@ CODEX_PROMPT.txt
 
 # Intermediate local dependency review proposals (canonical locks are tracked)
 backend/requirements.*-proposed.lock
+
+# Generated acceptance evidence and tool resolution artifacts
+.dist/

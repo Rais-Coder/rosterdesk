@@ -46,8 +46,10 @@ def validate_project(settings: Settings, project_ref: str):
         raise ValueError("HTTPS identity target required")
 
 
-def reviewer_fixture(kind, subject: UUID, hours: int, now: datetime):
-    namespace = uuid5(SEED_NAMESPACE, f"reviewer/{subject}/{kind}")
+def reviewer_fixture(
+    kind, subject: UUID, hours: int, now: datetime, *, namespace: UUID | None = None
+):
+    namespace = namespace or uuid5(SEED_NAMESPACE, f"reviewer/{subject}/{kind}")
     fixture = build_fixture(kind, namespace=namespace)
     fixture.rows["workspaces"][0].update(
         is_demo=True, expires_at=now + timedelta(hours=hours)

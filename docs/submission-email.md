@@ -8,7 +8,7 @@ Dear Ozair and Aryan,
 
 Please find my submission for the Datastraw AI + Tech Internship assessment, RosterDesk, a workforce scheduling and coverage-management application.
 
-- Live application: [Verified deployment URL]
+- Live application: https://rosterdesk-demo.vercel.app
 - Reviewer access: [Reviewer email and password delivered privately through the approved channel]
 - GitHub repository: https://github.com/Rais-Coder/rosterdesk [confirm reviewer access]
 - LinkedIn: [Verified profile URL]
@@ -20,4 +20,4 @@ Thank you for reviewing my submission.
 Best regards,
 [Full Name]
 
-Before sending, verify the application in an incognito browser, reviewer account access and expiry, repository access, LinkedIn URL, recipient addresses, deadline and the final authorized submission wording. Do not commit actual reviewer credentials or use a privileged real account.
+The release acceptance verdict remains NOT READY until the open checks in [final acceptance report](final-acceptance-report.md) are closed. Before sending, verify the application in an incognito browser, reviewer account access and expiry, repository access, LinkedIn URL, recipient addresses, deadline and the final authorized submission wording. Do not commit actual reviewer credentials or use a privileged real account.

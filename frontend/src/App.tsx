@@ -85,13 +85,19 @@ function WorkspaceApp({ session }: { session: Session }) {
   const rid = roster?.id ?? ''
   const detail = useQuery({ queryKey: ['roster', wid, rid], enabled: Boolean(rid), queryFn: () => api<RosterView>(token, prefix + '/rosters/' + rid) })
   const data = catalog.data ?? emptyCatalog
-  async function action(task: () => Promise<unknown>, success: string) {
+  async function action(task: () => Promise<unknown>, success: string, options: { resource?: Resource; refreshRosters?: boolean } = {}) {
     setBusy(true); setFailure(''); setNotice(''); setPreview(null)
     try {
       await task(); setNotice(success)
-      await queryClient.invalidateQueries({ queryKey: ['catalog', wid] })
-      await queryClient.invalidateQueries({ queryKey: ['rosters', wid] })
-      await queryClient.invalidateQueries({ queryKey: ['roster', wid] })
+      if (options.resource) {
+        const resource = options.resource
+        const rows = await api<Row[]>(token, prefix + '/' + resource)
+        queryClient.setQueryData<Catalog>(['catalog', wid], current => current ? { ...current, [resource]: rows } : current)
+      }
+      if (options.refreshRosters !== false) {
+        await queryClient.invalidateQueries({ queryKey: ['rosters', wid] })
+        await queryClient.invalidateQueries({ queryKey: ['roster', wid] })
+      }
       return true
     } catch (e) { setFailure(errorMessage(e)); return false }
     finally { setBusy(false) }
@@ -105,6 +111,16 @@ function WorkspaceApp({ session }: { session: Session }) {
       setChosenRoster(result.roster_id); setPage('Roster Workspace')
     }, 'New draft generated.')
   }
+  async function signOut() {
+    if (!supabase) return
+    setFailure('')
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+      if (error) setFailure('Sign-out could not be completed. Please retry.')
+    } catch {
+      setFailure('Sign-out could not be completed. Please retry.')
+    }
+  }
   function publish() {
     if (!roster || !window.confirm('Publish this roster version?')) return
     void action(() => api(token, prefix + '/rosters/' + rid + '/publish', { method: 'POST', body: JSON.stringify({ expected_version: roster.version }) }), 'Roster published.')
@@ -117,14 +133,14 @@ function WorkspaceApp({ session }: { session: Session }) {
       const result=await api<{publishable:boolean;stale:boolean;hard_valid:boolean;conflicts:Array<{code:string;day:string|null;severity:string;brand_process_id:string|null;shift_id:string|null;explanation:string;next_action:string;expected?:number;actual?:number}>}>(token,prefix+'/rosters/'+rid+'/validate')
       setPreview({rosterId:rid,conflicts:result.conflicts.map((c,i)=>({id:'preview-'+i,date:c.day,type:c.code,severity:c.severity,brand_process_id:c.brand_process_id,shift_id:c.shift_id,details:{explanation:c.explanation,next_action:c.next_action,expected:c.expected,actual:c.actual}}))})
       setPage('Conflict Center')
-    },'Current inputs revalidated. Review the conflict preview before regeneration or publication.')
+    },'Current inputs revalidated. Review the conflict preview before regeneration or publication.', { refreshRosters: false })
   }
   const conflictView=view&&preview?.rosterId===rid?{...view,conflicts:preview.conflicts}:view
   return <div className="app-shell">
     <aside className="sidebar"><div className="brand"><div className="logo-mark">R</div><div><strong>RosterDesk</strong><span>Operations</span></div></div>
       <div className="nav-caption">WORKSPACES</div>
       <nav>{NAV.map((item, index) => <button key={item} className={page === item ? 'nav active' : 'nav'} onClick={() => setPage(item)}><span aria-hidden>{symbols[index]}</span>{item}</button>)}</nav>
-      <div className="sidebar-bottom"><span className="role-tag">{role ? cap(role) : 'Signed in'}</span><button className="nav" onClick={() => void supabase?.auth.signOut()}>↪ Sign out</button></div>
+      <div className="sidebar-bottom"><span className="role-tag">{role ? cap(role) : 'Signed in'}</span><button className="nav" onClick={() => void signOut()}>↪ Sign out</button></div>
     </aside>
     <main className="main"><header className="topbar"><div><span className="breadcrumb">Operations / {page}</span><h1>{page}</h1></div>
       <div className="top-controls"><label className="compact-label">Workspace<select value={wid} onChange={e => { setChosenWorkspace(e.target.value); setChosenRoster('') }}>{workspaces.data?.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
@@ -137,7 +153,7 @@ function WorkspaceApp({ session }: { session: Session }) {
         <div className="toolbar"><div className="toolbar-left"><label className="compact-label">Roster version<select value={rid} onChange={e => setChosenRoster(e.target.value)}>
           {!versions.data?.length && <option value="">No roster</option>}{versions.data?.map(r => <option key={r.id} value={r.id}>#{r.revision_no} · {cap(r.status)}</option>)}</select></label>
           {roster && <><span className={'badge '+(roster.status === 'published' ? 'good' : 'neutral')}>{cap(roster.status)}</span><span className="muted">{roster.solver_status ?? 'Manual'}{roster.coverage_stale ? ' · stale coverage' : ''}</span></>}
-        </div><div className="toolbar-right">{rid && <button onClick={() => void action(() => downloadRoster(token,wid,rid),'CSV exported.')} disabled={busy}>Export CSV</button>}
+        </div><div className="toolbar-right">{rid && <button onClick={() => void action(() => downloadRoster(token,wid,rid),'CSV exported.', { refreshRosters: false })} disabled={busy}>Export CSV</button>}
           {role!=='employee' && rid && <button disabled={busy} onClick={()=>void revalidate()}>Revalidate</button>}
           {manager && roster?.status === 'draft' && <button disabled={busy || !view || view.conflicts.some(c => c.severity === 'critical')} onClick={publish}>Publish</button>}
           {manager && <button className="primary" disabled={busy || !month} onClick={() => void generate()}>{busy ? 'Working…' : 'Generate roster'}</button>}</div></div>
@@ -145,9 +161,9 @@ function WorkspaceApp({ session }: { session: Session }) {
           {page === 'Overview' && <Overview catalog={data} view={view} onOpen={() => setPage('Conflict Center')} />}
           {page === 'Roster Workspace' && <RosterWorkspace view={view} catalog={data} role={role!} busy={busy} failure={failure} onEdit={(entry, allocations) => action(() => api(token,prefix+'/rosters/'+rid+'/edit',{method:'POST',body:JSON.stringify({employee_id:entry.employee_id,date:entry.date,expected_version:roster!.version,allocations})}),'Draft updated and revalidated.')} />}
           {page === 'Conflict Center' && <ConflictCenter view={conflictView} catalog={data} manager={role!=='employee'} getBackups={c => api(token,prefix+'/rosters/'+rid+'/backups',{method:'POST',body:JSON.stringify({brand_process_id:c.brand_process_id,date:c.date,shift_id:c.shift_id})})} />}
-          {page === 'Team and Pods' && <ResourceWorkspace catalog={data} names={['employees','pods','employee_skills','weekly_off_rules','employee_preferences','availability']} role={role!} busy={busy} failure={failure} save={(name,body,row)=>action(()=>api(token,prefix+'/'+name+(row?'/'+row.id+'?expected_version='+row.version:''),{method:row?'PUT':'POST',body:JSON.stringify(body)}),'Scheduling input saved.')} />}
-          {page === 'Brands and Rules' && <ResourceWorkspace catalog={data} names={['brands','processes','brand_processes','assignments','coverage_rules','shifts']} role={role!} busy={busy} failure={failure} save={(name,body,row)=>action(()=>api(token,prefix+'/'+name+(row?'/'+row.id+'?expected_version='+row.version:''),{method:row?'PUT':'POST',body:JSON.stringify(body)}),'Scheduling input saved.')} />}
-          {page === 'Leaves and Holidays' && <ResourceWorkspace catalog={data} names={['leave_requests','holidays','availability']} role={role!} busy={busy} failure={failure} save={(name,body,row)=>action(()=>api(token,prefix+'/'+name+(row?'/'+row.id+'?expected_version='+row.version:''),{method:row?'PUT':'POST',body:JSON.stringify(body)}),'Scheduling input saved.')} decide={(row,status)=>action(()=>api(token,prefix+'/leave_requests/'+row.id+'/decision',{method:'POST',body:JSON.stringify({expected_version:row.version,status})}),'Leave decision saved.')} />}
+          {page === 'Team and Pods' && <ResourceWorkspace catalog={data} names={['employees','pods','employee_skills','weekly_off_rules','employee_preferences','availability']} role={role!} busy={busy} failure={failure} save={(name,body,row)=>action(()=>api(token,prefix+'/'+name+(row?'/'+row.id+'?expected_version='+row.version:''),{method:row?'PUT':'POST',body:JSON.stringify(body)}),'Scheduling input saved.', { resource: name })} />}
+          {page === 'Brands and Rules' && <ResourceWorkspace catalog={data} names={['brands','processes','brand_processes','assignments','coverage_rules','shifts']} role={role!} busy={busy} failure={failure} save={(name,body,row)=>action(()=>api(token,prefix+'/'+name+(row?'/'+row.id+'?expected_version='+row.version:''),{method:row?'PUT':'POST',body:JSON.stringify(body)}),'Scheduling input saved.', { resource: name })} />}
+          {page === 'Leaves and Holidays' && <ResourceWorkspace catalog={data} names={['leave_requests','holidays','availability']} role={role!} busy={busy} failure={failure} save={(name,body,row)=>action(()=>api(token,prefix+'/'+name+(row?'/'+row.id+'?expected_version='+row.version:''),{method:row?'PUT':'POST',body:JSON.stringify(body)}),'Scheduling input saved.', { resource: name })} decide={(row,status)=>action(()=>api(token,prefix+'/leave_requests/'+row.id+'/decision',{method:'POST',body:JSON.stringify({expected_version:row.version,status})}),'Leave decision saved.', { resource: 'leave_requests' })} />}
         </>}
       </>}
     </main>

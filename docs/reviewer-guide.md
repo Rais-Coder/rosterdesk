@@ -1,6 +1,6 @@
 ﻿# Five-minute reviewer guide
 
-The application operates on fictional data only. Use the supplied individual reviewer login and the verified deployment URL. If the free backend is starting, wait for the health check and sign-in to complete.
+The application operates on fictional data only. Open [RosterDesk](https://rosterdesk-demo.vercel.app) and use the supplied individual reviewer login. Public access and sign-in form availability have been checked in clean browsers. If the free backend is starting, wait for the health check and sign-in to complete.
 
 | Time | Demonstration |
 |---|---|
@@ -11,4 +11,4 @@ The application operates on fictional data only. Use the supplied individual rev
 | 3:45–4:30 | In Leaves and Holidays, add a fictional leave for E01 on a currently working date and approve it. Revalidate the selected roster to see stale input and newly invalid coverage; generate a new draft preserving prior allocations where feasible. Mandatory leave always wins. |
 | 4:30–5:00 | Verify an incomplete draft cannot publish. Return to the feasible workspace and publish a current, zero-critical-conflict draft, if desired. Export CSV and sign out. |
 
-The engine and HTTP API versions of these cases passed local PostgreSQL tests. The external authenticated browser walkthrough remains to be performed after deployment and real Supabase account configuration.
+The engine and HTTP API versions of these cases passed local PostgreSQL tests. The final audit confirmed live public browser access, HTTPS, CORS, and migration/runtime preflight. Hosted QA verified real role authentication, two fixture generations, independent validation, manual edit, leave approval, backup recommendation, regeneration, publication and CSV export. The first employee request measured 24.39 seconds and successful hosted generation about 14?19 seconds end-to-end. The first-request cold-start contribution and hosted memory were not independently measured. The five actual hosted roster-view assertions and complete browser CRUD retest remain pending after the local repairs.

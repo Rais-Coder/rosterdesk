@@ -1,6 +1,6 @@
 # Production deployment preparation
 
-Status: reviewed configuration and Linux runtime wheels are ready. No external account modification, deployment or production migration has been executed. Obtain explicit authorization before any of the following external operations.
+Status: dedicated Supabase roles, production migration, reviewer provisioning and initial Render/Vercel deployments completed. The first hosted QA run verified core scheduling and retired its isolated workspaces; browser and logout repairs require a reviewed release revision. Obtain explicit authorization before further external changes. The steps below also document the original setup procedure.
 
 ## 1. Supabase project and database
 

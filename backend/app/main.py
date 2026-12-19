@@ -255,6 +255,8 @@ def create_app(settings: Settings | None = None, *, engine=None, verifier=None):
             "proven": result.proven,
             "objectives": result.objectives,
             "elapsed": result.elapsed,
+            "optimization_seconds": result.optimization_seconds,
+            "validation_seconds": result.validation_seconds,
             "publishable": result.validation.publishable if result.validation else False,
         }
 

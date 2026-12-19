@@ -9,5 +9,21 @@ export default defineConfig(({ mode }) => {
   if (unsafe || (key && !key.startsWith('sb_publishable_'))) {
     throw new Error('Only public frontend configuration and a Supabase publishable key are permitted.')
   }
-  return { plugins: [react(), tailwindcss()], server: { host: 'localhost' } }
+  return {
+    plugins: [react(), tailwindcss()],
+    server: { host: 'localhost' },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'supabase-auth', test: /[\\/]node_modules[\\/]@supabase[\\/]/ },
+              { name: 'react-runtime', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+              { name: 'ui-libraries', test: /[\\/]node_modules[\\/](@radix-ui|@tanstack)[\\/]/ },
+            ],
+          },
+        },
+      },
+    },
+  }
 })
