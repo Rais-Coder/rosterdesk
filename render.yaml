@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: rosterdesk-api
+    runtime: python
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: "python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r backend/requirements.linux.lock"
+    startCommand: "python -m uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers --limit-concurrency 32 --timeout-keep-alive 5"
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.6"
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_ISSUER
+        sync: false
+      - key: SUPABASE_JWKS_URL
+        sync: false
+      - key: SUPABASE_JWT_AUDIENCE
+        value: authenticated
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: BACKEND_WORKERS
+        value: "1"
+      - key: SOLVER_NUM_WORKERS
+        value: "1"
+      - key: MAX_CONCURRENT_SOLVES
+        value: "1"
+      - key: SOLVER_MAX_TIME_SECONDS
+        value: "10"
+      - key: DEMO_ENABLED
+        value: "false"

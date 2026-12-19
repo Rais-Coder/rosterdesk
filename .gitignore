@@ -50,3 +50,9 @@ Thumbs.db
 AI+Tech Internship Assessment.pdf
 RosterDesk_Master_Research.pdf
 CODEX_PROMPT.txt
+
+.npm-cache/
+*.tsbuildinfo
+
+# Intermediate local dependency review proposals (canonical locks are tracked)
+backend/requirements.*-proposed.lock

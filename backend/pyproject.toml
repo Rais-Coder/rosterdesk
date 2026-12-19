@@ -1,0 +1,42 @@
+[project]
+name = "rosterdesk-backend"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.12,<3",
+    "pydantic-settings>=2.12,<3",
+    "SQLAlchemy>=2.0.44,<2.1",
+    "alembic>=1.17,<2",
+    "psycopg[binary]>=3.3,<4",
+    "ortools==9.15.6755",
+    "fastapi==0.168.3",
+    "uvicorn==0.58.0",
+    "PyJWT[crypto]==2.15.1",
+    "httpx==0.29.0",
+    "tzdata==2026.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9,<10",
+    "pytest-cov>=7,<8",
+    "ruff>=0.15,<0.16",
+    "bandit>=1.9,<2",
+    "pip-audit>=2.10,<3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-config --strict-markers"
+markers = ["integration: explicitly enabled local PostgreSQL verification"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
