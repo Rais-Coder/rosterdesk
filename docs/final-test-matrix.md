@@ -6,7 +6,7 @@ Local PASS indicates fresh supporting automated evidence, with the listed test m
 
 | ID | Original requirement | Local | Production | Evidence / remaining work |
 |---|---|---|---|---|
-| M01 | Browser-based central scheduling application | PASS | PASS | Hosted authenticated six workspaces, 15 rendered roster-view assertions and CRUD passed |
+| M01 | Browser-based central scheduling application | PASS | PASS | Final hosted all six workspaces, 15 responsive rendered roster-view assertions and browser CRUD passed |
 | M02 | At least 30 employees | PASS | PASS | Hosted manager count 32 |
 | M03 | Multiple brands, pods and pod leads | PASS | PASS | Hosted counts 25 brands, 4 pods, 8 pod-scoped employees |
 | M04 | Approximately 80% single-resource brands | PASS | PASS | Hosted 20 single, 3 double, 2 triple brands |
@@ -40,10 +40,10 @@ Local PASS indicates fresh supporting automated evidence, with the listed test m
 | M32 | Realistic sample data and documented configurable assumptions | PASS | PASS | Hosted fictional dataset, primary staffing and scope checks |
 | M33 | Extensible resources and rules; explain implementation choices | PASS | PASS | Hosted creation/updates across pod, employee, brand, process, assignment, rules; README reasoning |
 | M34 | Public working URL with realistic data | PASS | PASS | Public frontend, real login and all five rendered hosted roster views verified |
-| M35 | GitHub repository, source, setup README and example environment | BLOCKED | BLOCKED | GitHub private release exists; reviewer read access not confirmed |
-| M36 | Approach note and accessible LinkedIn link | BLOCKED | BLOCKED | Manual review / private operator run required |
-| M37 | Eight original reasoning questions answered | PASS | BLOCKED | MASTER_SPEC and README implementation/reasoning documentation reviewed |
-| M38 | Submit required links, login instructions and email details | BLOCKED | BLOCKED | Manual review / private operator run required |
+| M35 | GitHub repository, source, setup README and example environment | PASS | PASS | Repository is PUBLIC; unauthenticated GitHub API returned HTTP 200; setup README and examples present |
+| M36 | Approach note and accessible LinkedIn link | PASS | BLOCKED | Personalized approach and operator-supplied LinkedIn URL in submission draft; LinkedIn access not independently verified |
+| M37 | Eight original reasoning questions answered | PASS | PASS | Eight reasoning answers available in README in anonymously accessible public repository |
+| M38 | Submit required links, login instructions and email details | PASS | BLOCKED | Submission email prepared; private reviewer credentials and actual sending remain operator actions |
 | O01 | Fair weekly-off distribution | SKIP | SKIP | Optional assessment requirement; see original traceability disposition |
 | O02 | Preference-based scheduling | SKIP | SKIP | Optional assessment requirement; see original traceability disposition |
 | O03 | Automatic regeneration after approval/change | SKIP | SKIP | Optional assessment requirement; see original traceability disposition |
@@ -59,14 +59,14 @@ Local PASS indicates fresh supporting automated evidence, with the listed test m
 | E03 | Deterministic feasible and intentionally incomplete fixtures | PASS | PASS | Hosted feasible and incomplete fixtures generated and independently validated |
 | E04 | Integer CP-SAT allocation and work/shift coupling | PASS | PASS | Hosted optimizer output independently hard-valid |
 | E05 | Independent validator | PASS | PASS | Hosted independent validation and publication gates |
-| E06 | Solver status and objective hierarchy | PASS | BLOCKED | Hosted generation returned valid feasible/incomplete results; exact deadline failures addressed locally; hosted retest needed |
+| E06 | Solver status and objective hierarchy | PASS | PASS | Final hosted feasible/incomplete/regeneration and independent validation passed; objective hierarchy deterministic local tests; all phase timing checks passed |
 | E07 | Rest and cross-month boundaries | PASS | BLOCKED | Local boundary/rest tests and hosted independently hard-valid schedules; isolated hosted negative boundary test not executed |
 | E08 | Six workspaces and Industrial Forest design | PASS | PASS | Hosted all six layouts and all 15 roster-view checks passed |
 | E09 | Versioned strict API contract | PASS | PASS | Hosted strict capacity/mass-assignment 422 safe rejection, resource revisions and CRUD |
-| E10 | Gate verification, testing and performance | BLOCKED | FAIL | Latest hosted 124/5/0/0; local full regression passed; two timing and three logout assertions require hosted retest; Free memory metrics unavailable |
+| E10 | Gate verification, testing and performance | PASS | PASS | 129/129 final hosted assertions, 372 prior local Python tests, measured latencies; Free hosted memory and confirmed cold start unavailable |
 | E11 | Fictional data only | PASS | PASS | QA provenance and reviewer preservation confirmed read-only |
 | E12 | Versioned manual changes and impact preview | PASS | PASS | Hosted manual edit, stale conflict, leave approval, regeneration |
-| S01 | JWT authentication and verified claims | PASS | FAIL | Three hosted logins and browser sign-out passed; three explicit refresh revocation assertions failed due uncaptured legacy error-code detail; revised proof awaits hosted retest |
+| S01 | JWT authentication and verified claims | PASS | PASS | Real three-role login and three browser logouts; refresh-before/rotation/local logout HTTP 204/post-refresh HTTP 400 refresh_token_not_found verified for all three |
 | S02 | Three-role server-side RBAC | PASS | PASS | Hosted scope counts, cross-pod update denial, forbidden employee update/assignment/generate/publish |
 | S03 | Resource authorization and IDOR/BOLA | PASS | PASS | Hosted cross-workspace and cross-pod access denial, forbidden resource mutations |
 | S04 | Cross-workspace isolation | PASS | PASS | Hosted cross-workspace access and retired QA access denied; reviewer preservation confirmed |
@@ -86,8 +86,10 @@ Local PASS indicates fresh supporting automated evidence, with the listed test m
 | S18 | Preserve published history and original validation context | PASS | BLOCKED | Hosted published roster exists; historical mutation checks local |
 | S19 | Append-only audit and atomicity | PASS | BLOCKED | test_auth_api; test_postgresql_integrity; test_seed_integration; test_optimizer |
 | S20 | Rate limiting and request bounds | PASS | BLOCKED | Hosted CRUD and invalid-input checks passed without 429; local unchanged quota and request bounds verified; hosted deliberate rate-limit boundary not exercised |
-| S21 | Bounded solver execution | PASS | FAIL | Two hosted deadline overruns 10.038s and 10.113s; 9.967s incomplete passed; shared 0.5s reserve repair and deterministic/repeated local tests passed |
-| S22 | Demo isolation and abuse prevention | PASS | PASS | Four QA workspaces inactive/expired with matching run retirement; QA-only subjects reusable; both reviewers active |
+| S21 | Bounded solver execution | PASS | PASS | Final hosted optimization 6.814/6.514/9.507s within 10s; deterministic deadline/incumbent and repeated local stress passed; no hard OS wall-clock guarantee |
+| S22 | Demo isolation and abuse prevention | PASS | PASS | Final report QA retirement and both retired-workspace access denial passed; prior independent 4/4 QA retired, 2 original reviewers active; final private DB refresh requested |
 | S23 | Safe CSV export | PASS | BLOCKED | Hosted CSV exports passed; CSV formula injection negative tests local |
 | S24 | Safe errors and redacted logs | PASS | PASS | Hosted safe 403/404/409/422 responses and browser safe alert passed |
-| S25 | Production configuration verification | PASS | PASS | Exact deployed CSP and assets, backend 8dccbb0 reported deployed; hosted phase fields observed and role/migration guards passed |
+| S25 | Production configuration verification | PASS | PASS | Live exact CSP, public HTTPS, health HTTP 200, guarded provisioning preflight and final 129/129 release acceptance |
+
+Final handover: all 85 original requirement IDs remain present. PASS in the local column reflects the established local regression evidence. The final hosted suite passed every selected check; the remaining BLOCKED entries in this requirement-level matrix identify specialized scenarios verified locally only or external submission actions, and optional SKIP rows remain outside the mandatory hosted test scope. No additional production mutation was performed.
