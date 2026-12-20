@@ -140,18 +140,24 @@ def test_qa_namespace_is_run_scoped_and_distinct_from_reviewers():
 
 
 @pytest.mark.parametrize(
-    ("logout_status", "refresh_status", "refresh_code", "expected"),
+    ("logout_status", "refresh_status", "refresh_body", "expected"),
     [
-        (204, 400, "refresh_token_not_found", True),
-        (403, 400, "session_not_found", True),
-        (401, 401, "bad_jwt", False),
-        (500, 400, "session_not_found", False),
-        (204, 500, "unexpected_failure", False),
-        (404, 400, "refresh_token_already_used", False),
+        (204, 400, {"code": "refresh_token_not_found"}, True),
+        (204, 400, {"code": 400, "error_code": "refresh_token_not_found"}, True),
+        (204, 403, {"code": "session_not_found"}, True),
+        (403, 400, {"code": "session_not_found"}, False),
+        (204, 401, {"code": "bad_jwt"}, False),
+        (500, 400, {"code": "session_not_found"}, False),
+        (204, 500, {"code": "unexpected_failure"}, False),
+        (204, 400, {"code": "refresh_token_already_used"}, False),
+        (204, 400, {"code": 400, "error_code": "validation_failed"}, False),
+        (204, 400, {"code": "refresh_token_not_found", "error_code": "bad_jwt"}, False),
+        (204, 400, {"code": 400, "msg": "arbitrary response text"}, False),
+        (204, 400, {"code": "user_not_found"}, False),
     ],
 )
-def test_qa_logout_requires_explicit_refresh_revocation(
-    logout_status, refresh_status, refresh_code, expected
+def test_qa_logout_requires_prior_validity_and_explicit_refresh_revocation(
+    logout_status, refresh_status, refresh_body, expected
 ):
     from unittest.mock import Mock
 
@@ -160,14 +166,40 @@ def test_qa_logout_requires_explicit_refresh_revocation(
 
     client = Mock()
     client.post.side_effect = [
+        httpx.Response(
+            200, json={"access_token": "rotated-access", "refresh_token": "rotated-refresh"}
+        ),
         httpx.Response(logout_status),
-        httpx.Response(refresh_status, json={"error_code": refresh_code}),
+        httpx.Response(refresh_status, json=refresh_body),
     ]
     valid, detail = verify_logout(
-        client, "fictional-key", {"Authorization": "Bearer synthetic"}, "fictional-refresh"
+        client, "fixture-key", {"Authorization": "Bearer synthetic"}, "original-refresh"
     )
     assert valid is expected
-    assert "fictional-refresh" not in detail
+    assert "original-refresh" not in detail and "rotated-refresh" not in detail
+    assert client.post.call_count == 3
+    before, logout, after = client.post.call_args_list
+    assert before.kwargs["json"] == {"refresh_token": "original-refresh"}
+    assert logout.kwargs["headers"]["Authorization"] == "Bearer rotated-access"
+    assert after.kwargs["json"] == {"refresh_token": "rotated-refresh"}
+    assert after.kwargs["headers"]["X-Supabase-Api-Version"] == "2024-01-01"
+
+
+def test_qa_logout_pre_refresh_invalid_does_not_claim_revocation():
+    from unittest.mock import Mock
+
+    import httpx
+    from scripts.production_qa import verify_logout
+
+    client = Mock()
+    client.post.side_effect = [
+        httpx.Response(400, json={"code": 400, "error_code": "refresh_token_not_found"}),
+        httpx.Response(204),
+    ]
+    valid, detail = verify_logout(
+        client, "fixture-key", {"Authorization": "Bearer synthetic"}, "original-refresh"
+    )
+    assert not valid and "prior validity unproven" in detail
     assert client.post.call_count == 2
 
 
@@ -179,12 +211,50 @@ def test_qa_logout_refresh_success_is_failure_and_rotated_session_retired():
 
     client = Mock()
     client.post.side_effect = [
+        httpx.Response(
+            200, json={"access_token": "rotated-access", "refresh_token": "rotated-refresh"}
+        ),
         httpx.Response(204),
-        httpx.Response(200, json={"access_token": "rotated-synthetic"}),
+        httpx.Response(200, json={"access_token": "unexpected-synthetic"}),
         httpx.Response(204),
     ]
     valid, detail = verify_logout(
         client, "fixture-key", {"Authorization": "Bearer synthetic"}, "original-refresh"
     )
     assert not valid and "refresh unexpectedly succeeded" in detail
+    assert client.post.call_count == 4
+    assert client.post.call_args.kwargs["headers"]["Authorization"] == "Bearer unexpected-synthetic"
+
+
+def test_sanitized_auth_error_never_logs_unknown_body_values():
+    import httpx
+    from scripts.production_qa import sanitized_auth_error
+
+    marker = str(uuid4())
+    assert (
+        sanitized_auth_error(httpx.Response(400, json={"code": marker, "msg": marker}))
+        == "unrecognized_error_code"
+    )
+    assert sanitized_auth_error(httpx.Response(400, content=marker)) == "non_json_response"
+    assert sanitized_auth_error(httpx.Response(400, json=[marker])) == "non_object_response"
+
+
+def test_qa_logout_unexpected_success_with_malformed_pair_fails():
+    from unittest.mock import Mock
+
+    import httpx
+    from scripts.production_qa import verify_logout
+
+    client = Mock()
+    client.post.side_effect = [
+        httpx.Response(
+            200, json={"access_token": "rotated-access", "refresh_token": "rotated-refresh"}
+        ),
+        httpx.Response(204),
+        httpx.Response(200, json={}),
+    ]
+    valid, detail = verify_logout(
+        client, "fixture-key", {"Authorization": "Bearer synthetic"}, "original-refresh"
+    )
+    assert not valid and "cleanup unverified" in detail
     assert client.post.call_count == 3

@@ -229,3 +229,62 @@ def test_model_resource_cap(snapshot):
     value = replace(snapshot, employees=tuple(Employee(UUID(int=i)) for i in range(1, 102)))
     with pytest.raises(ValueError, match="resource limit"):
         solve(value)
+
+
+def test_shared_solver_deadline_reserves_completion_time_and_keeps_incumbent(snapshot, monkeypatch):
+    from ortools.sat.python import cp_model
+
+    from app.scheduling import optimizer
+
+    clock = 0.0
+    limits = []
+    original_minimize = cp_model.CpModel.minimize
+    original_solve = cp_model.CpSolver.solve
+
+    def minimize_with_setup_cost(self, objective):
+        nonlocal clock
+        clock += 0.2
+        return original_minimize(self, objective)
+
+    def solve_with_elapsed_cost(self, model, *args, **kwargs):
+        nonlocal clock
+        limits.append(self.parameters.max_time_in_seconds)
+        result = original_solve(self, model, *args, **kwargs)
+        clock = 4.0 if len(limits) == 1 else 9.4
+        return result
+
+    monkeypatch.setattr(optimizer, "monotonic", lambda: clock)
+    monkeypatch.setattr(cp_model.CpModel, "minimize", minimize_with_setup_cost)
+    monkeypatch.setattr(cp_model.CpSolver, "solve", solve_with_elapsed_cost)
+    value = replace(snapshot, rules=(replace(snapshot.rules[0], effective_to=MONTH),))
+    result = optimizer.solve(value, seconds=10)
+    # Every stage shares the same 9.5s native-search cutoff; setup costs count.
+    assert limits == pytest.approx([9.3, 5.3])
+    assert result.status == "UNKNOWN"
+    assert result.proven == ("headcount", "capacity")
+    assert result.allocations is not None and result.validation.publishable
+    assert result.optimization_seconds == pytest.approx(9.6)
+
+
+def test_solver_records_native_termination_overrun_without_hiding_it(snapshot, monkeypatch):
+    from ortools.sat.python import cp_model
+
+    from app.scheduling import optimizer
+
+    clock = 0.0
+    original_solve = cp_model.CpSolver.solve
+
+    def slow_native_return(self, model, *args, **kwargs):
+        nonlocal clock
+        result = original_solve(self, model, *args, **kwargs)
+        clock = 10.12
+        return result
+
+    monkeypatch.setattr(optimizer, "monotonic", lambda: clock)
+    monkeypatch.setattr(cp_model.CpSolver, "solve", slow_native_return)
+    value = replace(snapshot, rules=(replace(snapshot.rules[0], effective_to=MONTH),))
+    result = optimizer.solve(value, seconds=10)
+    assert result.optimization_seconds == pytest.approx(10.12)
+    assert result.elapsed >= result.optimization_seconds
+    assert result.proven == ("headcount",)
+    assert result.allocations is not None and result.validation.hard_valid

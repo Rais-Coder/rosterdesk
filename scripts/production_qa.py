@@ -270,48 +270,117 @@ def retire_qa_workspaces(connection, fixtures, subject, run_id):
         )
 
 
-REVOKED_SESSION_CODES = {
-    "refresh_token_not_found",
-    "session_not_found",
+REVOKED_SESSION_CODES = {"refresh_token_not_found", "session_not_found"}
+SAFE_AUTH_ERROR_CODES = REVOKED_SESSION_CODES | {
+    "refresh_token_already_used",
+    "validation_failed",
+    "bad_json",
+    "invalid_grant",
+    "invalid_credentials",
+    "bad_jwt",
     "user_not_found",
+    "session_expired",
+    "request_timeout",
+    "over_request_rate_limit",
+    "unexpected_failure",
 }
+AUTH_API_VERSION = "2024-01-01"
+
+
+def sanitized_auth_error(response):
+    """Read modern and legacy codes without printing error bodies or unknown strings."""
+    try:
+        body = response.json()
+    except (ValueError, TypeError):
+        return "non_json_response"
+    if not isinstance(body, dict):
+        return "non_object_response"
+    # Legacy GoTrue responses may have code=400 and error_code='...'. The SDK
+    # sends the version header for the modern string code. Numeric HTTP codes
+    # are never revocation evidence; contradictory string codes fail closed.
+    codes = {
+        value
+        for name in ("code", "error_code")
+        if isinstance(value := body.get(name), str)
+    }
+    if len(codes) > 1:
+        return "conflicting_error_codes"
+    if not codes:
+        return "missing_error_code"
+    code = codes.pop()
+    return code if code in SAFE_AUTH_ERROR_CODES else "unrecognized_error_code"
 
 
 def verify_logout(client, key, header, refresh_token):
-    """Revoke the specific session and prove its refresh credential is unusable."""
+    """Prove refresh before logout, revoke the current rotated session, then probe it."""
+    auth_headers = {"apikey": key, "X-Supabase-Api-Version": AUTH_API_VERSION}
+    token_url = PROJECT + "/auth/v1/token?grant_type=refresh_token"
+    logout_url = PROJECT + "/auth/v1/logout?scope=local"
+    before = client.post(
+        token_url, headers=auth_headers, json={"refresh_token": refresh_token}
+    )
+    if before.status_code != 200:
+        response = client.post(logout_url, headers={**header, **auth_headers})
+        return (
+            False,
+            f"Pre-logout refresh HTTP {before.status_code}, code={sanitized_auth_error(before)}; fallback logout HTTP {response.status_code}; prior validity unproven",
+        )
+    try:
+        session = before.json()
+        access = session["access_token"]
+        current_refresh = session["refresh_token"]
+        if (
+            not isinstance(access, str)
+            or not access
+            or not isinstance(current_refresh, str)
+            or not current_refresh
+        ):
+            raise ValueError("Incomplete session")
+    except (ValueError, KeyError, TypeError):
+        response = client.post(logout_url, headers={**header, **auth_headers})
+        return (
+            False,
+            f"Pre-logout refresh HTTP 200 but session pair invalid; fallback logout HTTP {response.status_code}",
+        )
+    # The pair comes from the same successful TLS-authenticated refresh response.
+    # Use the newly returned access token for local logout and its associated
+    # current refresh token for the probe, even when the refresh value changed.
     response = client.post(
-        PROJECT + "/auth/v1/logout?scope=local", headers={**header, "apikey": key}
+        logout_url, headers={**auth_headers, "Authorization": "Bearer " + access}
     )
     probe = client.post(
-        PROJECT + "/auth/v1/token?grant_type=refresh_token",
-        headers={"apikey": key},
-        json={"refresh_token": refresh_token},
+        token_url, headers=auth_headers, json={"refresh_token": current_refresh}
     )
+    prefix = f"Pre-logout refresh HTTP 200; rotated={current_refresh != refresh_token}; logout HTTP {response.status_code}; refresh HTTP {probe.status_code}"
     if probe.status_code == 200:
-        # A refreshable session after logout is a failure; revoke the newly issued session.
-        refreshed = probe.json()
-        client.post(
-            PROJECT + "/auth/v1/logout?scope=local",
-            headers={
-                "apikey": key,
-                "Authorization": "Bearer " + refreshed["access_token"],
-            },
+        # An invalidated session should never yield a new pair. Make a scoped
+        # cleanup attempt for the unexpected session; keep the assertion failed.
+        try:
+            refreshed = probe.json()
+            fresh_access = refreshed["access_token"]
+            if not isinstance(fresh_access, str) or not fresh_access:
+                raise ValueError("Incomplete session")
+        except (ValueError, KeyError, TypeError):
+            return (
+                False,
+                f"{prefix}; unexpected successful refresh lacked a usable session token; cleanup unverified",
+            )
+        cleanup = client.post(
+            logout_url,
+            headers={**auth_headers, "Authorization": "Bearer " + fresh_access},
         )
         return (
             False,
-            f"Logout HTTP {response.status_code}; refresh unexpectedly succeeded",
+            f"{prefix}; refresh unexpectedly succeeded; cleanup HTTP {cleanup.status_code}",
         )
-    try:
-        code = probe.json().get("code") or probe.json().get("error_code")
-    except Exception:
-        code = None
+    code = sanitized_auth_error(probe)
     revoked = (
         probe.status_code in (400, 401, 403, 404) and code in REVOKED_SESSION_CODES
     )
-    acknowledged = response.status_code in (200, 204, 401, 403, 404)
+    acknowledged = response.status_code in (200, 204)
     return (
         acknowledged and revoked,
-        f"Logout HTTP {response.status_code}; refresh HTTP {probe.status_code}; explicit revoked-session proof={revoked}",
+        f"{prefix}; code={code}; explicit revoked-session proof={revoked}",
     )
 
 
@@ -892,7 +961,7 @@ def private_qa(client, record, browser_dir=None):
                 browser_target,
                 mutation_target,
             )
-        else:
+        elif browser_dir:
             record(
                 "Production browser mutation scenarios",
                 "BLOCKED",

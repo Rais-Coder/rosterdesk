@@ -224,3 +224,72 @@ Operator's actual Vercel production build: 165 modules, HTML 0.36 kB (gzip 0.27)
 GitHub reviewer access is confirmed by the operator as not yet granted or unknown. The private repository remains a submission access blocker. The user must identify the intended GitHub reviewers and grant or authorize read-only collaborator access, then verify accepted access. Do not change repository visibility without explicit authorization.
 
 The split-bundle browser integration was rerun successfully: 15 view/layout and 24 mutation assertions, 109 actual local API requests, 1 passed in 40.34 s with the upstream TestClient deprecation warning. The operator authorized the release commit, private main-branch push and resulting automatic Vercel deployment. Render redeployment and a subsequent production QA mutation run require separate authorization. Deployment evidence will be checked after the push.
+
+
+## Authorized release and Vercel deployment verification
+
+Release commit `8dccbb08b5b2f8730d56c7819d5c9ef84c6803b3` was pushed to the existing private `main`; remote SHA verified. The operator explicitly authorized the resulting Vercel production deployment. GitHub combined commit status was success (Supabase Preview check also completed successfully). The canonical Vercel frontend returned HTTP 200, exact CSP `connect-src` matched the approved Supabase project and Render service, and all six deployed JavaScript/CSS asset names and SHA-256 content hashes matched the verified local release build. This establishes that the public site is serving the tested release artifact. The provider dashboard build commit/log should also be checked by the operator; this environment has no Vercel dashboard credential access. No hosting environment variables were edited. All five deployed JS chunks had zero targeted unsafe credential-pattern matches, expected production endpoints and the expected public publishable-key prefix present; all asset bytes matched the build with the known public configuration.
+
+Post-deployment read-only master runner: **26 PASS, 0 FAIL, 3 BLOCKED, 0 SKIP**. Public HTTPS, exact CSP, security headers, bundle checks, CORS, JWT rejection, all three public login viewports and candidate CSP endpoint requests passed. The three blocked rows concern the optional guarded private database invocation in this particular run, unavailable hosted memory/environment dashboard details, and private authenticated browser entry. A separate post-deployment guarded read-only DB check passed: 2/2 reviewer workspaces active and unexpired, zero retired reviewer workspaces, 2/2 QA workspaces retired/expired with retirement events. No production database or reviewer data was changed by the release action. The previously recorded authenticated 76/1/16 results remain historical until another explicitly approved run.
+
+Render was not redeployed in this release action. The prior dashboard verified commit 507430e live. Redeploy latest reviewed commit 8dccbb0 through Render Dashboard > rosterdesk-api > Manual Deploy > Deploy latest commit, after authorization. Keep existing Free plan, build/start commands, restricted runtime DATABASE_URL, CA secret file and exact CORS unchanged. Check dashboard commit hash, green startup and `/health` HTTP 200 before starting the QA inspector and authenticated rerun. This backend update exposes solver phase durations so the actual 10-second optimization budget can be evaluated separately from HTTP overhead.
+
+This section was appended locally after the release commit to record evidence that only became available after deployment; it has not been pushed again. Current verdict remains NOT READY pending Render rollout, authorized hosted QA retest and reviewer repository access.
+
+
+## Final targeted repairs after authenticated 124/129 run
+
+Latest private production report, inspected using only sanitized test names, statuses, seconds and recorded details: **124 PASS, 5 FAIL, 0 BLOCKED, 0 SKIP**. The previously blocked 15 roster-view assertions across 1440/768/390px all passed, as did the 24 hosted browser mutation checks, three browser local-scope logout checks, both QA fixture solves and independent validations, authorization and safe input probes, leave approval/regeneration, valid and invalid publication, CSV export and retirement. The five failures are precisely two optimization deadline checks and three API session refresh-revocation assertions. These remain actual hosted failures until an authorized retest proves resolution; local results do not replace them.
+
+### Deadline root cause and repair
+
+| Hosted workflow | End-to-end HTTP | Optimization/model preparation | Independent validation | 10s optimization check |
+|---|---:|---:|---:|---|
+| Intended-feasible | 17.629 s | 10.038 s | 0.905 s | FAIL |
+| Intentionally-incomplete | 19.654 s | 9.967 s | 1.393 s | PASS |
+| Regeneration after leave | 23.257 s | 10.113 s | 1.111 s | FAIL |
+
+The former CP-SAT loop measured the time remaining before objective mutation and solver initialization. It then gave native search the entire previously calculated remainder, leaving zero allowance for termination, extraction, objective freezing or hint updates. It also rebuilt hints even after the last objective. The recorded 0.038/0.113-second overruns were real measured work. The repair uses one monotonic start for the complete optimization call, a shared native-search cutoff with a reserve of min(0.5 seconds, 5% of the configured budget), computes the remaining search time after per-stage setup, checks time during previously unchecked construction/hint loops, extracts each variable once, and avoids unnecessary final-stage hints. The configured budget and acceptance check remain exactly 10 seconds. Complete feasible incumbents remain available for independent validation when later objectives are unproven. No objective, hard constraint, validator or persistence guard was removed.
+
+The reserve is conservative relative to the observed 0.113-second overrun and leaves 9.5 seconds for model preparation/search while accounting for tail work in the actual reported duration. CP-SAT termination, Python extraction and OS scheduling are cooperative/non-preemptible within the current in-process model, so a strict wall-clock guarantee under arbitrary load cannot be promised. Deterministic regression injects setup delay and an artificial native overrun and proves both incumbent preservation and truthful reporting of 10.12 seconds. It does not mask real overruns. Validation time remains separately and honestly measured after optimization.
+
+### Logout root cause and repair
+
+All three prior API cleanup rows had logout HTTP 204 followed by refresh HTTP 400 with explicit proof false. The report did not retain the provider error code and therefore cannot establish the exact historic revoked-token response. Actual production read-only negative probes with invented invalid refresh values verified the legacy response shape: numeric `code: 400`, string `error_code: validation_failed`, message field `msg`; the API-version header `X-Supabase-Api-Version: 2024-01-01` returned string `code: validation_failed`, message field `message`. The earlier parser selected the truthy numeric `code` before the actual string `error_code`, so it could never recognize the normal legacy typed revocation reason. Those invented invalid values were deliberately not revocation evidence.
+
+The corrected verifier requests the modern API version, parses only string typed codes from modern and legacy layouts, rejects contradictory/unknown codes, and never prints raw response bodies or credentials. It successfully refreshes the current QA session before logout, uses the returned access/refresh pair for scoped logout and its post-logout probe, and requires acknowledged HTTP 200/204 plus an explicit `refresh_token_not_found` or `session_not_found` rejection. An invalid input, already-used token, unrelated error, unsuccessful pre-refresh, non-acknowledged logout or successful post-logout refresh is a failure; an unexpected successful refresh receives scoped cleanup. The report includes only safe code classifications, statuses and a rotation boolean. Supabase documents refresh token rotation and local logout revoking the session's refresh tokens while previously issued access JWTs remain valid until expiry. See [Supabase sessions](https://supabase.com/docs/guides/auth/sessions), [sign out](https://supabase.com/docs/guides/auth/signout) and [Auth error codes](https://supabase.com/docs/guides/auth/debugging/error-codes). Browser signed-out state already passed for all three widths. The repaired proof must now run with the actual QA-only sessions; historic error code is not reconstructed or fabricated.
+
+### Targeted and full local verification
+
+Targeted release-preparation, scheduling-constraints and optimizer run passed 44 tests in 4.28 s before the full suite. Full master local run returned **391 PASS, 0 FAIL, 1 SKIP, 0 BLOCKED**. Individual Python cases: 335 credential-free and 37 dedicated PostgreSQL integration (372 total). The master counts include tool commands, two aggregate pytest commands and benchmark checks. The sole SKIP is the nonexistent npm test script; the actual built frontend Chrome regression is included in the Python integration suite and passed. Frontend lint/typecheck/build, exact candidate CSP, Ruff, application Bandit, Git whitespace, Windows/Linux dependency audits, npm audit and dedicated redacted Gitleaks passed. An additional malformed successful-refresh regression was added after the full run; the latest release-preparation targeted rerun passed 23 tests. No local test data survived the rollback-only integration cases.
+
+Repeated actual local optimization durations, three trials each:
+
+| Fixture | Employees | Optimization seconds | Independently valid |
+|---|---:|---|---|
+| Intended-feasible | 32 | 1.187, 0.984, 0.969 | 3/3 |
+| Intentionally-incomplete | 32 | 1.000, 1.093, 1.000 | 3/3 |
+| Regeneration after approved absence, with baseline | 32 | 1.328, 1.219, 1.219 | 3/3 |
+| Intended-feasible | 100 | 6.187, 6.172 (two trials) | 2/2 |
+| 100-employee tighter 5-second stress test | 100 | 4.782000, 4.734000, 4.750000 | 3/3; first four objectives proven, valid incumbent retained |
+
+The 5-second stress tests separately asserted unrounded measured optimization <=5. All three returned UNKNOWN with hard-valid incumbents after the first four proven objective stages, rather than claiming final optimality. Full master 32/64/100 feasible and 32 incomplete benchmark checks also passed. These are local measurements, not guarantees of Render CPU performance.
+
+### Production and release evidence
+
+Read-only guarded production recheck passed runtime/migration identity. Both 168-hour reviewer workspaces remain active and unexpired, with minimum 165.4 hours remaining at check time and zero unexpected QA retirement events. Four historical QA workspaces are inactive/expired, all four have matching QA provision/retirement run markers. Exactly three distinct QA role/subject pairs satisfy the existing isolation guard for safe account reuse. No production writes or new accounts were made during this follow-up.
+
+Actual latest warm employee scope 2.477/0.748/0.707 s for manager/lead/employee; independent validation 6.132/5.602 s; manual allocation edit 7.326 s; feasible publication 6.540 s; incomplete publish rejected 409 in 4.330 s; CSV 1.802/3.036 s. Hosted memory and confirmed cold-start timing remain unavailable (Render Free dashboard gates application metrics behind a paid plan; no paid upgrade authorized). See the preceding Vercel warning review for the two cache warnings, chunk split, Node 22 pin and reviewed ESLint development-only deprecation. GitHub remote main remains `8dccbb08b5b2f8730d56c7819d5c9ef84c6803b3` and private. Render's redeployment to that commit was confirmed by the operator, and the actual hosted report exposed the new phase fields. Public frontend HTTP 200 and backend health HTTP 200 passed; exact live CSP and all six local/live frontend asset content hashes matched. Reviewer GitHub access remains unconfirmed; the review window must be respected.
+
+### Targeted and complete hosted rerun (after separate release and production mutation authorization)
+
+Commit/push reviewed repairs to private main only when explicitly authorized, including any Vercel auto deployment. Redeploy Render latest approved commit using the existing Free plan and unchanged environment/CA; verify commit and health. Use the existing QA-only accounts after the read-only inspector passes. The functional-only category targets the deadline and logout failures plus prerequisite provisioning, scoped auth, both solves/validation, leave regeneration and retirement; it deliberately omits the browser category and identifies the selected category in its report. After that passes, execute the complete functional/browser run with a separately scoped QA pair and independently verify retirement. No duplicate Auth accounts are required. Keep the existing reviewer workspaces untouched.
+
+```powershell
+Set-Location D:\RosterDesk
+.\.venv\Scripts\python.exe -m scripts.inspect_production_qa
+.\scripts\run_final_acceptance.ps1 -Mode full -Category functional -Credentials -ConfirmProductionMutations -ReportDir D:\RosterDesk-Private\acceptance-qa-targeted
+.\scripts\run_final_acceptance.ps1 -Mode full -Category functional,browser -Credentials -ConfirmProductionMutations -ReportDir D:\RosterDesk-Private\acceptance-qa-final
+```
+
+Verdict: **NOT READY** until the five repaired hosted checks pass on the reviewed release, the 124 previously passing checks are preserved in the complete rerun, and reviewer repository accessibility is established. No commit, push, deployment or production mutation was executed during this targeted repair pending explicit authorization.

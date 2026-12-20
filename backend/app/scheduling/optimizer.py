@@ -23,6 +23,11 @@ from .validator import validate
 
 SOLVE_LOCK = Lock()
 OBJECTIVES = ("headcount", "capacity", "disruption", "backups", "preferences_fairness")
+# Reserve up to 0.5 seconds (5% of the configured budget) for native solver
+# termination and complete candidate extraction. Hosted overrun reached 0.113s.
+# This is a cooperative cutoff, not a hard process-level wall-clock guarantee.
+MAX_COMPLETION_RESERVE_SECONDS = 0.5
+COMPLETION_RESERVE_FRACTION = 0.05
 
 
 class SolveBudgetExpired(RuntimeError):
@@ -54,7 +59,7 @@ def solve(snapshot: Snapshot, *, seconds: float = 10.0) -> SolveResult:
         raise SolveBusyError("A scheduling job is already active")
     started = monotonic()
     try:
-        return _solve(snapshot, seconds)
+        return _solve(snapshot, seconds, started)
     except SolveBudgetExpired:
         elapsed = monotonic() - started
         return SolveResult("UNKNOWN", None, None, (), None, elapsed, 0, 0, 0, elapsed)
@@ -62,12 +67,13 @@ def solve(snapshot: Snapshot, *, seconds: float = 10.0) -> SolveResult:
         SOLVE_LOCK.release()
 
 
-def _solve(snapshot: Snapshot, seconds: float) -> SolveResult:
-    start = monotonic()
+def _solve(snapshot: Snapshot, seconds: float, start: float) -> SolveResult:
     deadline = start + seconds
+    reserve = min(MAX_COMPLETION_RESERVE_SECONDS, seconds * COMPLETION_RESERVE_FRACTION)
+    search_deadline = deadline - reserve
 
     def checkpoint():
-        if monotonic() >= deadline:
+        if monotonic() >= search_deadline:
             raise SolveBudgetExpired
 
     slots = sorted(open_slots(snapshot), key=lambda s: s.key)
@@ -94,6 +100,7 @@ def _solve(snapshot: Snapshot, seconds: float) -> SolveResult:
         estimate += len(snapshot.baseline) + 2 * len(pairs)
     if estimate > 500_000:
         raise ValueError("Estimated model complexity exceeds limit")
+    checkpoint()
     model = cp_model.CpModel()
     w = {k: model.new_bool_var("") for k in sorted(work_keys)}
     y = {k: model.new_bool_var("") for k in sorted(shift_keys)}
@@ -128,6 +135,7 @@ def _solve(snapshot: Snapshot, seconds: float) -> SolveResult:
     employee_shifts = defaultdict(list)
     weeks = defaultdict(list)
     for (e, d, s), variable in y.items():
+        checkpoint()
         model.add(variable <= w[e, d])
         model.add(variable <= sum(shift_people[e, d, s]))
         model.add(
@@ -137,6 +145,7 @@ def _solve(snapshot: Snapshot, seconds: float) -> SolveResult:
         daily_shifts[e, d].append(variable)
         employee_shifts[e].append((interval(shifts[s], d), variable))
     for (e, d), variable in w.items():
+        checkpoint()
         model.add(variable <= sum(day_people[e, d]))
         model.add(sum(day_points[e, d]) <= daily_capacity(snapshot, employees[e], d) * variable)
         model.add(sum(daily_shifts[e, d]) <= 1)
@@ -146,19 +155,23 @@ def _solve(snapshot: Snapshot, seconds: float) -> SolveResult:
     fixed = defaultdict(list)
     fixed_weeks = defaultdict(int)
     for b in snapshot.boundary:
+        checkpoint()
         if b.day in required and b.state == "work":
             fixed[b.employee_id].append((b.start, b.end))
             iso = b.day.isocalendar()
             fixed_weeks[b.employee_id, iso.year, iso.week] += 1
     for key in sorted(set(weeks) | set(fixed_weeks)):
+        checkpoint()
         model.add(sum(weeks[key]) + fixed_weeks[key] <= employees[key[0]].max_weekly_days)
     for e in employees:
         checkpoint()
         for first, second in combinations(fixed[e], 2):
+            checkpoint()
             if incompatible(first, second, snapshot.rest_minutes):
                 model.add_bool_or([])
         ordered = sorted(employee_shifts[e], key=lambda item: item[0])
         for i, (first, var) in enumerate(ordered):
+            checkpoint()
             if any(incompatible(first, other, snapshot.rest_minutes) for other in fixed[e]):
                 model.add(var == 0)
             for second, other_var in ordered[i + 1 :]:
@@ -190,6 +203,7 @@ def _solve(snapshot: Snapshot, seconds: float) -> SolveResult:
     preference = [v for (e, d), v in w.items() if preferred_off(snapshot, employees[e], d)]
     groups = defaultdict(list)
     for e in employees.values():
+        checkpoint()
         pattern = tuple(
             sorted(
                 (r.weekday, r.start, r.end or snapshot.month, r.preferred)
@@ -199,6 +213,7 @@ def _solve(snapshot: Snapshot, seconds: float) -> SolveResult:
         )
         groups[e.max_weekly_days, pattern].append(e.id)
     for group in groups.values():
+        checkpoint()
         counts = []
         for e in group:
             count = model.new_int_var(0, 10, "")
@@ -227,23 +242,29 @@ def _solve(snapshot: Snapshot, seconds: float) -> SolveResult:
     proven = []
     candidate = None
     values = None
-    for name, objective in zip(OBJECTIVES, expressions, strict=True):
-        remaining = deadline - monotonic()
-        if remaining <= 0:
+    for index, (name, objective) in enumerate(zip(OBJECTIVES, expressions, strict=True)):
+        if monotonic() >= search_deadline:
             status = "UNKNOWN"
             break
         model.minimize(objective)
         solver = cp_model.CpSolver()
         solver.parameters.num_search_workers = 1
         solver.parameters.random_seed = 42
+        # Model changes and solver setup count against the shared wall-clock budget.
+        remaining = search_deadline - monotonic()
+        if remaining <= 0:
+            status = "UNKNOWN"
+            break
         solver.parameters.max_time_in_seconds = remaining
         outcome = solver.solve(model)
         status = solver.status_name(outcome)
         if outcome in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            # Extract each value once. Never publish a truncated candidate if
+            # native termination or extraction exceeds the reserved interval.
             candidate = tuple(
-                Allocation(e, bp, d, s, solver.value(v))
-                for (e, bp, d, s), v in a.items()
-                if solver.value(v) > 0
+                Allocation(e, bp, d, s, points)
+                for (e, bp, d, s), variable in a.items()
+                if (points := solver.value(variable)) > 0
             )
             values = tuple(solver.value(expr) for expr in expressions)
         elif outcome in (cp_model.MODEL_INVALID, cp_model.INFEASIBLE):
@@ -251,9 +272,16 @@ def _solve(snapshot: Snapshot, seconds: float) -> SolveResult:
         if outcome != cp_model.OPTIMAL:
             break
         proven.append(name)
-        model.add(objective == solver.value(objective))
+        if index == len(expressions) - 1:
+            break  # No following stage needs a frozen objective or hints.
+        if monotonic() >= search_deadline:
+            status = "UNKNOWN"
+            break
+        model.add(objective == values[index])
         model.clear_hints()
         for variable in (*a.values(), *x.values(), *w.values(), *y.values()):
+            if monotonic() >= search_deadline:
+                break
             model.add_hint(variable, solver.value(variable))
     validation_start = monotonic()
     checked = validate(snapshot, candidate) if candidate is not None else None

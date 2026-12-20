@@ -658,6 +658,7 @@ def main():
     }
     report = {
         "mode": args.mode,
+        "categories": args.category or ["all"],
         "counts": counts,
         "results": results,
         "verdict": "NOT READY"
@@ -670,7 +671,7 @@ def main():
     lines = [
         "# Acceptance run",
         "",
-        f"Mode: {args.mode}. Verdict: {report['verdict']}",
+        f"Mode: {args.mode}. Categories: {', '.join(report['categories'])}. Verdict (selected checks only): {report['verdict']}",
         "",
         str(counts),
         "",
